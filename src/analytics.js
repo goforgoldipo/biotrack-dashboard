@@ -22,5 +22,20 @@ export function initAnalytics() {
   posthog.identify("owner");         // becomes the account id once sign-in ships
   on = true;
 }
-export const track = (event, props = {}) => { if (on) posthog.capture(event, props); };
-export const screen = (name) => { if (on) posthog.capture("$screen", { $screen_name: name, platform: "web" }); };
+// Our own usage log (always on): names only, batched to POST /events.
+let base = "", secret = "", queue = [];
+export function setEventsAuth(apiURL, apiSecret) { base = (apiURL || "").replace(/\/sync\/?$/, "").replace(/\/$/, ""); secret = apiSecret || ""; }
+function flushEvents(keepalive = false) {
+  if (!queue.length || !base || !secret) return;
+  const events = queue.splice(0, 100);
+  fetch(`${base}/events`, { method: "POST", keepalive, headers: { "Content-Type": "application/json", "x-api-secret": secret, "x-platform": "web" },
+    body: JSON.stringify({ platform: "web", events }) }).catch(() => {});
+}
+if (typeof window !== "undefined") {
+  setInterval(() => flushEvents(), 5000);
+  window.addEventListener("pagehide", () => flushEvents(true));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushEvents(true); });
+}
+
+export const track = (event, props = {}) => { queue.push({ name: event }); if (on) posthog.capture(event, { ...props, platform: "web" }); };
+export const screen = (name) => { if (name) queue.push({ screen: String(name) }); if (on) posthog.capture("$screen", { $screen_name: name, platform: "web" }); };

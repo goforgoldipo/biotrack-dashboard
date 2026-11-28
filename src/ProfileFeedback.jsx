@@ -320,3 +320,84 @@ export function BetaAccessCard({ apiURL, apiSecret }) {
       </div>
     </div>);
 }
+
+// ─── Owner: usage analytics (first/last seen, active days, sessions, every feature) ───
+const EVENT_LABEL = {
+  session: "Sessions (app opens)", health_synced: "Apple Health sync", dashboard_viewed: "Dashboard", metrics_list_viewed: "Metrics list",
+  metric_detail_viewed: "Metric detail", metric_opened: "Metric opened", benchmarks_viewed: "Benchmarks", ai_question_asked: "Ask AI question",
+  file_imported: "File import", measurements_viewed: "Measurements page", measurements_read: "Measurements: AI read", measurements_saved: "Measurements saved",
+  measurements_deleted: "Measurements deleted", automation_saved: "Automation saved", coaching_run: "Daily coaching run", coaching_viewed: "Daily coaching viewed",
+  weekly_review_viewed: "Weekly review viewed", weekly_review_generated: "Weekly review generated", profile_viewed: "Profile viewed", profile_saved: "Profile saved",
+  consent_accepted: "Terms accepted", feedback_sent: "Feedback sent", data_exported: "Data export", account_deleted: "Account deleted",
+  connector_started: "Connect a service", connector_synced: "Connected service sync", connector_disconnected: "Service disconnected",
+  builder_change_approved: "AI builder: change approved", builder_change_undone: "AI builder: undo", builder_used: "AI builder used",
+  section_created: "Custom section created", template_added: "Template added", section_run: "Section run", section_imported: "Section import",
+  agent_report: "Agent report", api_key_created: "API key created", onboarding_started: "Onboarding started", onboarding_step: "Onboarding step",
+  health_connected: "Health connected", profile_completed: "Questionnaire completed", ask_sent: "Ask AI (app tap)", template_added_ios: "Template added",
+};
+const evLabel = (e) => e.startsWith("screen:") ? `Screen: ${e.slice(7)}` : (EVENT_LABEL[e] || e.replace(/_/g, " "));
+
+export function UsageCard({ apiURL, apiSecret }) {
+  const base = (apiURL || "").replace(/\/sync\/?$/, "");
+  const [d, setD] = useState(null), [err, setErr] = useState(""), [me, setMe] = useState(true), [who, setWho] = useState(null), [screens, setScreens] = useState(false);
+  const get = (p) => fetch(base + p, { headers: { "x-api-secret": apiSecret } }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Error ${r.status}`); return j; });
+  useEffect(() => { if (apiSecret) get(`/admin/usage?internal=${me ? 1 : 0}`).then(setD).catch(e => setErr(e.message)); }, [apiSecret, me]);
+  const openUser = (id) => who?.id === id ? setWho(null) : get(`/admin/usage/user/${encodeURIComponent(id)}`).then(setWho).catch(e => setErr(e.message));
+  if (!d) return err ? <div className="bt-pad" style={{ padding: "0 28px 20px", color: C.red, fontSize: 13 }}>⚠ {err}</div> : null;
+  const s = d.summary, when = (t) => t ? new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" }) : "—";
+  const th = { textAlign: "left", fontWeight: 600, color: C.muted, fontSize: 11, padding: "6px 8px", borderBottom: `1px solid ${C.line}`, whiteSpace: "nowrap" };
+  const td = { padding: "6px 8px", borderBottom: `1px solid ${C.line}`, fontSize: 12.5, whiteSpace: "nowrap" };
+  const num = { ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" };
+  const tile = (label, v, sub) => <div style={{ flex: "1 1 120px", border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px" }}><div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>{label}</div><div style={{ fontSize: 22, fontWeight: 700 }}>{v ?? "—"}</div>{sub && <div style={{ fontSize: 11, color: C.muted }}>{sub}</div>}</div>;
+  const pct = (a, b) => b ? `${Math.round(a / b * 100)}%` : "—";
+  const feats = d.features.filter(f => screens ? f.event.startsWith("screen:") : !f.event.startsWith("screen:"));
+  return (
+    <div className="bt-pad" style={{ padding: "0 28px 24px", maxWidth: 1100, fontFamily: "'Inter',system-ui,sans-serif" }}>
+      <div style={card}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ flex: 1 }}>
+            <div style={h2}>Usage <span style={{ fontSize: 11, color: C.muted, fontWeight: 500 }}>· only you see this · days in UTC</span></div>
+            <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>Every feature, how often and by whom. Background Health syncs are counted but don't make a day "active". No health values are stored here.</div>
+          </div>
+          <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={me} onChange={e => setMe(e.target.checked)} /> Include me</label>
+        </div>
+        <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
+          {tile("Active today", s.dau)}{tile("Active 7 days", s.wau)}{tile("Active 30 days", s.mau)}{tile("All time", s.users_ever, "people who've used it")}{tile("Stickiness", s.stickiness != null ? `${Math.round(s.stickiness * 100)}%` : "—", "today ÷ 30 days")}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", marginTop: 20 }}>
+          <div style={{ ...h2, fontSize: 14, flex: 1 }}>Features</div>
+          <button className="bt-btn" onClick={() => setScreens(x => !x)}>{screens ? "Show features" : "Show screens"}</button>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ borderCollapse: "collapse", width: "100%", marginTop: 6 }}>
+            <thead><tr><th style={th}>{screens ? "Screen" : "Feature"}</th><th style={{ ...th, textAlign: "right" }}>People 30d</th><th style={{ ...th, textAlign: "right" }}>Adoption</th><th style={{ ...th, textAlign: "right" }}>Uses 7d</th><th style={{ ...th, textAlign: "right" }}>Uses 30d</th><th style={{ ...th, textAlign: "right" }}>All time</th><th style={{ ...th, textAlign: "right" }}>Person-days</th><th style={th}>First used</th><th style={th}>Last used</th></tr></thead>
+            <tbody>{feats.map(f => <tr key={f.event}><td style={td}>{evLabel(f.event)}</td><td style={num}>{f.users_30d}</td><td style={num}>{f.adoption_30d != null ? `${f.adoption_30d}%` : "—"}</td><td style={num}>{f.uses_7d}</td><td style={num}>{f.uses_30d}</td><td style={num}>{f.uses}</td><td style={num}>{f.user_days}</td><td style={td}>{when(f.first_used)}</td><td style={td}>{when(f.last_used)}</td></tr>)}</tbody>
+          </table>
+        </div>
+
+        <div style={{ ...h2, fontSize: 14, marginTop: 20 }}>People <span style={{ fontSize: 11, color: C.muted, fontWeight: 500 }}>· tap a row for their feature breakdown</span></div>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ borderCollapse: "collapse", width: "100%", marginTop: 6 }}>
+            <thead><tr><th style={th}>Person</th><th style={th}>Signed up</th><th style={th}>First seen</th><th style={th}>Last active</th><th style={th}>Last sync</th><th style={{ ...th, textAlign: "right" }}>Active days 7d / 30d / all</th><th style={{ ...th, textAlign: "right" }}>Sessions 30d / all</th><th style={{ ...th, textAlign: "right" }}>Uses</th><th style={{ ...th, textAlign: "right" }}>Features</th><th style={th}>Platforms</th></tr></thead>
+            <tbody>{d.users.map(u => <React.Fragment key={u.id}>
+              <tr onClick={() => openUser(u.id)} style={{ cursor: "pointer", background: who?.id === u.id ? "rgba(99,102,241,.06)" : undefined }}>
+                <td style={td}>{u.id === "owner" ? "You" : (u.email || u.id)}</td><td style={td}>{when(u.signed_up)}</td><td style={td}>{when(u.first_seen)}</td><td style={td}>{when(u.last_active)}</td><td style={td}>{when(u.last_sync)}</td>
+                <td style={num}>{u.active_days_7d} / {u.active_days_30d} / {u.active_days}</td><td style={num}>{u.sessions_30d} / {u.sessions}</td><td style={num}>{u.uses}</td><td style={num}>{u.features_used}</td><td style={td}>{(u.platforms || []).join(", ") || "—"}</td>
+              </tr>
+              {who?.id === u.id && <tr><td colSpan={10} style={{ ...td, whiteSpace: "normal", background: "rgba(99,102,241,.04)" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{who.features.filter(f => !f.event.startsWith("screen:")).map(f => <span key={f.event} style={{ border: `1px solid ${C.line}`, borderRadius: 999, padding: "2px 10px", fontSize: 12 }}>{evLabel(f.event)} · <b>{f.uses}</b> over {f.days} day{f.days === 1 ? "" : "s"} · last {when(f.last_used)}</span>)}</div>
+              </td></tr>}
+            </React.Fragment>)}</tbody>
+          </table>
+        </div>
+
+        <div style={{ ...h2, fontSize: 14, marginTop: 20 }}>Retention <span style={{ fontSize: 11, color: C.muted, fontWeight: 500 }}>· share of each starting week still active N weeks later</span></div>
+        <table style={{ borderCollapse: "collapse", marginTop: 6 }}>
+          <thead><tr><th style={th}>Started week of</th><th style={{ ...th, textAlign: "right" }}>People</th><th style={{ ...th, textAlign: "right" }}>Week 1</th><th style={{ ...th, textAlign: "right" }}>Week 2</th><th style={{ ...th, textAlign: "right" }}>Week 4</th><th style={{ ...th, textAlign: "right" }}>Week 8</th></tr></thead>
+          <tbody>{d.cohorts.map(c => <tr key={c.cohort}><td style={td}>{when(c.cohort + "T12:00:00")}</td><td style={num}>{c.people}</td><td style={num}>{pct(c.w1, c.people)}</td><td style={num}>{pct(c.w2, c.people)}</td><td style={num}>{pct(c.w4, c.people)}</td><td style={num}>{pct(c.w8, c.people)}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

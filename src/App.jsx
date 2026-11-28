@@ -2,9 +2,9 @@ import React, { useState, useCallback, useRef, Fragment, useEffect, useMemo } fr
 import MealPlanner from "./MealPlanner.jsx";
 import { WD, dayIndex, resolveRange, mxBuckets, metricDetail, GROUPS, parseSyncDateRobust, mapImport, MON, ymdOf, todayYmd, addDay, mStart, mEnd, shiftM, daysIncl, dayList, shortDay, fmtDate, DK_PRESETS, dkRange, dkLabel, fmtSpan, SUMMARY_RANGES, SUMMARY_METRICS, GROUP_DESC, SRC_NAME, KPI_TEXT_KEYS, KPI_LAST_GROUPS, KPI_LAST_KEYS, KPI_SUM_RE, kpiMode, aggVals, btFmt, dayKey, appName, HK_SECTIONS, HK_LOWER, HK_NEUTRAL, HKC_HIGHER, HKC_NEUTRAL, hkDirection, hkUnit, hkLabel, hkGroups, SEC_SRC, buildKpiBoard, COMPARABLE, sourceCompare } from "./shared/kpi.js";
 import Benchmarks from "./Benchmarks.jsx";
-import { ProfilePanel, FeedbackPanel, GoalCard, ConsentGate, AccountCard, BetaAccessCard } from "./ProfileFeedback.jsx";
+import { ProfilePanel, FeedbackPanel, GoalCard, ConsentGate, AccountCard, BetaAccessCard, UsageCard } from "./ProfileFeedback.jsx";
 import { MeasurementsPanel } from "./Measurements.jsx";
-import { screen as trackScreen } from "./analytics.js";
+import { screen as trackScreen, setEventsAuth } from "./analytics.js";
 import { BENCH_REF } from "./shared/benchRef.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -2379,6 +2379,7 @@ export default function App() {
   // API connector state
   const [apiURL,setApiURL]=useState(()=>localStorage.getItem("bt_api_url")||"https://biotrack-api-production.up.railway.app");
   const [apiSecret,setApiSecret]=useState(()=>{ const v=localStorage.getItem("bt_api_secret"); return v&&v!=="lambo"?v:""; });
+  useEffect(()=>{ setEventsAuth(apiURL,apiSecret); },[apiURL,apiSecret]);
   const [unlockDraft,setUnlockDraft]=useState("");
   // Owner-only legacy tools (coach, meal planner, habits…) are hidden from everyone else
   const [isOwner,setIsOwner]=useState(false);
@@ -4828,7 +4829,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
       {tab==="ask" && <AskAI apiURL={apiURL} apiSecret={apiSecret} onSections={loadSections}/>}
       {tab==="metrics" && <MetricsExplorer allData={liveHistory.length>0?liveHistory:liveData?[liveData]:(apiSecret?[]:DEMO)} sections={kpiSections}/>}
       <ConsentGate apiURL={apiURL} apiSecret={apiSecret}/>
-      {tab==="profile" && <><ProfilePanel apiURL={apiURL} apiSecret={apiSecret} onSaved={loadProfile}/>{isOwner&&<BetaAccessCard apiURL={apiURL} apiSecret={apiSecret}/>}<AccountCard apiURL={apiURL} apiSecret={apiSecret}/></>}
+      {tab==="profile" && <><ProfilePanel apiURL={apiURL} apiSecret={apiSecret} onSaved={loadProfile}/>{isOwner&&<><UsageCard apiURL={apiURL} apiSecret={apiSecret}/><BetaAccessCard apiURL={apiURL} apiSecret={apiSecret}/></>}<AccountCard apiURL={apiURL} apiSecret={apiSecret}/></>}
       {tab==="feedback" && <FeedbackPanel apiURL={apiURL} apiSecret={apiSecret}/>}
       {tab==="measurements" && <MeasurementsPanel apiURL={apiURL} apiSecret={apiSecret} onSaved={()=>fetchFromAPI(apiURL,apiSecret)}/>}
       {tab==="benchmarks" && <Benchmarks days={benchDays} sections={kpiSections} profile={benchProfile} optIn={benchOptIn} onProfile={saveBench}/>}
