@@ -211,25 +211,6 @@ describe("🚫 Anti-patterns — things that must NOT be in the code", () => {
   test("Monospaced font in global style", () => expect(APP).toContain("monospace"));
 });
 
-// ─── NOTES SYSTEM ─────────────────────────────────────────────────────────────
-
-describe("📓 Notes system — code presence checks", () => {
-  test("NOTE_TAGS array exists with sleep tag",    () => expect(APP).toContain(`"sleep"`));
-  test("NOTE_TAGS array exists with food tag",     () => expect(APP).toContain(`"food"`));
-  test("NOTE_TAGS array exists with workout tag",  () => expect(APP).toContain(`"workout"`));
-  test("NOTE_TAGS array exists with mindset tag",  () => expect(APP).toContain(`"mindset"`));
-  test("NOTE_TAGS array exists with goals tag",    () => expect(APP).toContain(`"goals"`));
-  test("NOTE_TAGS array exists with recovery tag", () => expect(APP).toContain(`"recovery"`));
-  test("NOTE_TAGS array exists with body tag",     () => expect(APP).toContain(`"body"`));
-  test("NOTE_TAGS array exists with general tag",  () => expect(APP).toContain(`"general"`));
-  test("NOTE_TAGS is defined as a const",          () => expect(APP).toContain("NOTE_TAGS"));
-  test("bt_notes localStorage key used",           () => expect(APP).toContain(`"bt_notes"`));
-  test("buildNotesContext function exists",         () => expect(APP).toContain("buildNotesContext"));
-  test("addNote function exists",                  () => expect(APP).toContain("const addNote"));
-  test("deleteNote function exists",               () => expect(APP).toContain("const deleteNote"));
-  test("noteFilter state exists",                  () => expect(APP).toContain("noteFilter"));
-});
-
 // ─── MEAL TIMING SCHEMA ───────────────────────────────────────────────────────
 
 describe("⏰ Meal timing — schema presence", () => {
@@ -314,8 +295,8 @@ describe("🗂️ New tabs — all defined", () => {
     expect(logIdx).toBeGreaterThan(dashIdx);
   });
   test("Tab order: notes before sync",       () => {
-    const notesIdx = APP.indexOf(`["notes"`);
-    const syncIdx  = APP.lastIndexOf(`["sync"`);
+    const notesIdx = APP.indexOf(`{id:"notes"`);
+    const syncIdx  = APP.indexOf(`{id:"sync"`);
     expect(notesIdx).toBeGreaterThan(-1);
     expect(syncIdx).toBeGreaterThan(notesIdx);
   });

@@ -326,6 +326,7 @@ const EVENT_LABEL = {
   session: "Sessions (app opens)", health_synced: "Apple Health sync", dashboard_viewed: "Dashboard", metrics_list_viewed: "Metrics list",
   metric_detail_viewed: "Metric detail", metric_opened: "Metric opened", benchmarks_viewed: "Benchmarks", ai_question_asked: "Ask AI question",
   file_imported: "File import", measurements_viewed: "Measurements page", measurements_read: "Measurements: AI read", measurements_saved: "Measurements saved",
+  notes_viewed: "Notes page", note_saved: "Note saved", note_edited: "Note edited", note_deleted: "Note deleted", note_logged: "Note logged (app tap)",
   measurements_deleted: "Measurements deleted", automation_saved: "Automation saved", coaching_run: "Daily coaching run", coaching_viewed: "Daily coaching viewed",
   weekly_review_viewed: "Weekly review viewed", weekly_review_generated: "Weekly review generated", profile_viewed: "Profile viewed", profile_saved: "Profile saved",
   consent_accepted: "Terms accepted", feedback_sent: "Feedback sent", data_exported: "Data export", account_deleted: "Account deleted",

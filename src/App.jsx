@@ -4,6 +4,7 @@ import { WD, dayIndex, resolveRange, mxBuckets, metricDetail, GROUPS, parseSyncD
 import Benchmarks from "./Benchmarks.jsx";
 import { ProfilePanel, FeedbackPanel, GoalCard, ConsentGate, AccountCard, BetaAccessCard, UsageCard } from "./ProfileFeedback.jsx";
 import { MeasurementsPanel } from "./Measurements.jsx";
+import { NotesPanel, useNotes } from "./Notes.jsx";
 import { screen as trackScreen, setEventsAuth } from "./analytics.js";
 import { BENCH_REF } from "./shared/benchRef.js";
 import { marked } from "marked";
@@ -804,7 +805,18 @@ function BtKpiCard({c, cmpLbl, onOpen}) {
     </div>
   );
 }
-function BtBigChart({labels, vals, unit}) {
+// Notes on a chart: bucket index → the notes logged in that bucket (keys = first day of each bucket)
+function noteMarks(notes, r, keys) {
+  const m = new Map();
+  for (const n of notes || []) { if (n.day < r.a || n.day > r.b) continue;
+    let i = keys.length - 1; while (i > 0 && keys[i] > n.day) i--;
+    m.set(i, [...(m.get(i) || []), n]); }
+  return m;
+}
+const kpiBucketKeys = r => { const d = dayList(r.a, r.b); return d.length <= 45 ? d : d.filter((s, i) => !i || s.slice(0, 7) !== d[i - 1].slice(0, 7)); };   // same buckets as buildKpiBoard
+const noteLine = n => n.text.replace(/\s+/g, " ").slice(0, 60) + (n.text.length > 60 ? "…" : "");
+const NOTE_COL = "#E08A1E";
+function BtBigChart({labels, vals, unit, marks}) {
   const W = 720, H = 240, L = 62, R = 12, T = 12, B = 28;
   const pts = vals.map((v, i) => [i, v]).filter(p => p[1] != null);
   if (!pts.length) return <div style={{height:H,display:"flex",alignItems:"center",justifyContent:"center",color:C.text3,fontSize:"13px"}}>No data in this range.</div>;
@@ -823,6 +835,7 @@ function BtBigChart({labels, vals, unit}) {
       {P.length > 1 && <path d={d + ` L${P[P.length - 1][0]},${Y(bot)} L${P[0][0]},${Y(bot)} Z`} fill="rgba(12,70,75,.08)"/>}
       {P.length > 1 && <path d={d} fill="none" stroke={C.teal} strokeWidth="2"/>}
       {pts.map((p, i) => <circle key={i} cx={P[i][0]} cy={P[i][1]} r="3" fill="#fff" stroke={C.teal} strokeWidth="1.5"><title>{labels[p[0]]}: {btFmt(p[1], unit)}</title></circle>)}
+      {[...(marks || [])].map(([i, ns]) => <circle key={"n" + i} cx={X(i)} cy={H - B} r="4.5" fill={NOTE_COL} stroke="#fff" strokeWidth="1.5"><title>{ns.slice(0, 5).map(noteLine).join("\n")}</title></circle>)}
       {labels.map((l, i) => i % every === 0 || i === labels.length - 1 ? <text key={i} x={X(i)} y={H - 8} textAnchor="middle" fontSize="10.5" fill="#7A80A6" fontFamily="Inter">{l}</text> : null)}
     </svg>
   );
@@ -869,7 +882,7 @@ function BtHistogram({values, unit}) {
   );
 }
 // ─── METRICS EXPLORER: every metric in a left nav; trend, comparisons, weekday pattern, histogram, sources ───
-function BtBigLine({labels, vals, unit, color = "#5468FF"}) {
+function BtBigLine({labels, vals, unit, color = "#5468FF", marks}) {
   const [hov, setHov] = useState(null), [W, setW] = useState(900), box = useRef(null);
   useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(([e]) => setW(Math.max(300, Math.round(e.contentRect.width)))); ro.observe(el); return () => ro.disconnect(); }, []);
   const H = W < 500 ? 220 : 300, L = W < 500 ? 52 : 70, R = 16, T = 14, B = 30, n = vals.length;
@@ -896,10 +909,14 @@ function BtBigLine({labels, vals, unit, color = "#5468FF"}) {
           <path d={path(s)} fill="none" stroke={color} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round"/>
           {s.length === 1 && <circle cx={s[0][0]} cy={s[0][1]} r="3.5" fill={color}/>}</g>)}
         {labels.map((l, i) => i % step === 0 && <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11.5" fill={C.text3}>{l}</text>)}
+        {[...(marks || [])].map(([i]) => <circle key={"n" + i} cx={x(i)} cy={H - B} r="4.5" fill={NOTE_COL} stroke="#fff" strokeWidth="1.5"/>)}
         {hov != null && <g><line x1={x(hov)} x2={x(hov)} y1={T} y2={H - B} stroke="#C9CDE0"/><circle cx={x(hov)} cy={y(vals[hov])} r="5" fill="#fff" stroke={color} strokeWidth="2.5"/></g>}
       </svg>
       {hov != null && <div style={{position: "absolute", left: `${x(hov) / W * 100}%`, top: `${y(vals[hov]) / H * 100}%`, transform: `translate(${x(hov) > W * .8 ? "-110%" : "12px"},-110%)`, background: "#2B2E4A", color: "#fff", borderRadius: 8, padding: "6px 10px", fontSize: 12, pointerEvents: "none", whiteSpace: "nowrap"}}>
-        <div style={{opacity: .7}}>{labels[hov]}</div><div style={{fontWeight: 700, fontSize: 14}}>{btFmt(vals[hov], unit)}</div></div>}
+        <div style={{opacity: .7}}>{labels[hov]}</div><div style={{fontWeight: 700, fontSize: 14}}>{btFmt(vals[hov], unit)}</div>
+        {(marks?.get(hov) || []).slice(0, 3).map(n => <div key={n.id} style={{marginTop: 3, maxWidth: 230, whiteSpace: "normal", lineHeight: 1.35}}><span style={{color: "#FFC46B"}}>●</span> {noteLine(n)}</div>)}
+        {(marks?.get(hov)?.length || 0) > 3 && <div style={{opacity: .7}}>+{marks.get(hov).length - 3} more</div>}</div>}
+      {marks?.size > 0 && <div style={{fontSize: 12, color: C.text3, marginTop: 6}}><span style={{color: NOTE_COL}}>●</span> Days you logged a note</div>}
     </div>);
 }
 function MxWeekday({vals, labels: full, unit, lb}) {
@@ -946,7 +963,7 @@ function MxDelta({d, pts, lb, neu}) {
   const [bg, fg] = neu || flat ? ["#F1F2F8", "#7A80A6"] : good ? ["rgba(31,157,107,.1)", C.green] : ["rgba(214,69,69,.08)", C.red];
   return <span style={{fontSize: 12, fontWeight: 700, padding: "2px 7px", borderRadius: 6, background: bg, color: fg, whiteSpace: "nowrap"}}>{d >= 0 ? "▲" : "▼"} {Math.abs(d).toFixed(pts ? 1 : 2)}{pts ? " pts" : "%"}</span>;
 }
-function MetricsExplorer({allData, sections}) {
+function MetricsExplorer({allData, sections, notes}) {
   const [range, setRange] = useState({p: "l90"});
   const [sel, setSel] = useState(() => { try { return localStorage.getItem("bt.metrics.sel") || ""; } catch { return ""; } });
   const [q, setQ] = useState(""), [gran, setGran] = useState("auto"), [navOpen, setNavOpen] = useState(false), [showDays, setShowDays] = useState(false);
@@ -1007,7 +1024,7 @@ function MetricsExplorer({allData, sections}) {
             <select className="bt-date" style={{width: "auto", marginTop: 0}} value={gran} onChange={e => setGran(e.target.value)}>
               <option value="auto">Auto</option><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select>
           </div>
-          <div style={{marginTop: 14}}><BtBigLine labels={buckets.map(b => b.label)} vals={vals} unit={c.unit}/></div>
+          <div style={{marginTop: 14}}><BtBigLine labels={buckets.map(b => b.label)} vals={vals} unit={c.unit} marks={noteMarks(notes, r, buckets.map(b => b.key))}/></div>
           {perDay && <div style={{fontSize: 12, color: C.text3, marginTop: 4}}>Each point is the daily average for that {g === "weeks" ? "week" : "month"}.</div>}
         </div>
 
@@ -1064,7 +1081,7 @@ function MetricsExplorer({allData, sections}) {
     </div>);
 }
 
-function BtKpiDetail({c, r, rangeLbl, onBack}) {
+function BtKpiDetail({c, r, rangeLbl, onBack, notes}) {
   const [view, setView] = useState("trend");
   const nums = c.text ? [] : c.vals.filter(v => v != null);
   const tiles = c.text ? [] : [
@@ -1092,7 +1109,7 @@ function BtKpiDetail({c, r, rangeLbl, onBack}) {
               style={{height:"30px",fontSize:"12.5px",...(view === k ? {background:C.text1,borderColor:C.text1,color:"#fff"} : {})}}>{l}</button>))}
         </div>}
         {!c.text && <div style={{marginTop:"10px"}}>
-          {view === "trend" ? <BtBigChart labels={c.labels} vals={c.vals} unit={c.unit}/>
+          {view === "trend" ? <BtBigChart labels={c.labels} vals={c.vals} unit={c.unit} marks={noteMarks(notes, r, kpiBucketKeys(r))}/>
             : view === "bars" ? <BtBars labels={c.labels} vals={c.vals} unit={c.unit}/>
             : <BtHistogram values={c.curPts.map(p => p[1])} unit={c.unit}/>}
         </div>}
@@ -2271,6 +2288,7 @@ export default function App() {
   const dragRef=useRef({});
   const boardRef=useRef(null);
   const [navOpen,setNavOpen]=useState(false);
+  const [showEmptyKpis,setShowEmptyKpis]=useState(false);   // cards with nothing in the range stay hidden (same as iPhone)
   const [kpiHidden,setKpiHidden]=useState(()=>{try{return JSON.parse(localStorage.getItem("bt.kpi.hidden"))||[];}catch{return[];}});
   const [kpiCustOpen,setKpiCustOpen]=useState(false);
   const [kpiGroup,setKpiGroup]=useState("all");
@@ -2278,12 +2296,6 @@ export default function App() {
   const scrollAreaRef=useRef(null);
   const [activeLLM,setActiveLLM]=useState("claude");
 
-  // ── Notes / Journal — persisted to localStorage ──────────────────────────
-  const NOTE_TAGS = ["sleep","food","workout","mindset","goals","recovery","body","general"];
-  const [notes,setNotes]=useState(()=>{
-    try { return JSON.parse(localStorage.getItem("bt_notes")) || []; } catch { return []; }
-  });
-  useEffect(()=>{ localStorage.setItem("bt_notes", JSON.stringify(notes)); }, [notes]);
   useEffect(()=>{ localStorage.setItem("bt.kpi.hidden", JSON.stringify(kpiHidden)); },[kpiHidden]);
 
   // Close date picker / customize popover on outside click
@@ -2304,47 +2316,6 @@ export default function App() {
     return ()=>obs.disconnect();
   },[tab,kpiDetail]);
 
-  const [noteDraft,setNoteDraft]=useState({text:"",tags:[],date:""});
-  const [noteFilter,setNoteFilter]=useState("all"); // "all" or a tag
-  const addNote = () => {
-    if(!noteDraft.text.trim()) return;
-    const now = new Date();
-    const dateKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
-    const timeStr = now.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-    setNotes(prev => [{
-      id: Date.now(),
-      text: noteDraft.text.trim(),
-      tags: noteDraft.tags.length ? noteDraft.tags : ["general"],
-      date: noteDraft.date || dateKey,
-      time: timeStr,
-      createdAt: now.toISOString(),
-    }, ...prev]);
-    setNoteDraft({text:"",tags:[],date:""});
-  };
-  const deleteNote = (id) => setNotes(prev => prev.filter(n => n.id !== id));
-  // Build notes context string for AI coaches — last 30 days of notes grouped by date
-  const buildNotesContext = useCallback(() => {
-    if (!notes.length) return "";
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 30);
-    const recent = notes.filter(n => new Date(n.createdAt) >= cutoff);
-    if (!recent.length) return "";
-    // Group by date
-    const byDate = {};
-    recent.forEach(n => {
-      const d = n.date || n.createdAt.slice(0,10);
-      if(!byDate[d]) byDate[d]=[];
-      byDate[d].push(n);
-    });
-    const lines = ["━━ PERSONAL NOTES & JOURNAL (last 30 days) ━━"];
-    Object.entries(byDate).sort((a,b)=>b[0].localeCompare(a[0])).forEach(([date,dayNotes])=>{
-      lines.push(`▸ ${date}`);
-      dayNotes.forEach(n=>{
-        lines.push(`  [${n.tags.join(",")}] ${n.text}`);
-      });
-    });
-    return lines.join("\n");
-  }, [notes]);
   const [analyses,setAnalyses]=useState({});
   const [workout,setWorkout]=useState("");
   const [loading,setLoading]=useState({});
@@ -2379,6 +2350,30 @@ export default function App() {
   // API connector state
   const [apiURL,setApiURL]=useState(()=>localStorage.getItem("bt_api_url")||"https://biotrack-api-production.up.railway.app");
   const [apiSecret,setApiSecret]=useState(()=>{ const v=localStorage.getItem("bt_api_secret"); return v&&v!=="lambo"?v:""; });
+  const notesStore=useNotes(apiURL,apiSecret), notes=notesStore.notes;
+  // Build notes context string for AI coaches — last 30 days of notes grouped by date
+  const buildNotesContext = useCallback(() => {
+    if (!notes.length) return "";
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 30);
+    const recent = notes.filter(n => new Date(n.day + "T12:00:00") >= cutoff);
+    if (!recent.length) return "";
+    // Group by date
+    const byDate = {};
+    recent.forEach(n => {
+      const d = n.day;
+      if(!byDate[d]) byDate[d]=[];
+      byDate[d].push(n);
+    });
+    const lines = ["━━ PERSONAL NOTES & JOURNAL (last 30 days) ━━"];
+    Object.entries(byDate).sort((a,b)=>b[0].localeCompare(a[0])).forEach(([date,dayNotes])=>{
+      lines.push(`▸ ${date}`);
+      dayNotes.forEach(n=>{
+        lines.push(`  [${n.tags.map(t=>t.label).join(",")}] ${n.text}`);
+      });
+    });
+    return lines.join("\n");
+  }, [notes]);
   useEffect(()=>{ setEventsAuth(apiURL,apiSecret); },[apiURL,apiSecret]);
   const [unlockDraft,setUnlockDraft]=useState("");
   // Owner-only legacy tools (coach, meal planner, habits…) are hidden from everyone else
@@ -3746,6 +3741,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
           {[
             {id:"metrics",  label:"Metrics"},
             {id:"ask",      label:"Ask AI"},
+            {id:"notes",    label:"Notes"},
             {id:"measurements",label:"Measurements"},
             {id:"automations",label:"Automations"},
             ...(Object.keys(BENCH_REF).length?[{id:"benchmarks",label:"Benchmarks"}]:[]),
@@ -3759,7 +3755,6 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
             {id:"habits",   label:"Habits"},
             {id:"log",      label:"Log"},
             {id:"workout",  label:"Workout"},
-            {id:"notes",    label:"Notes"},
             {id:"photos",   label:"Photos"},
             {id:"summary",  label:"Summary"},
             {id:"dashboard",label:"Dashboard"}]:[]),
@@ -3803,6 +3798,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
           </div>
           {tab==="kpis"&&(
             <div className="bt-topctl" style={{display:"flex",justifyContent:"flex-end",gap:"10px",flexWrap:"wrap",flexShrink:0}}>
+              <button className="bt-ctl" onClick={()=>setTab("notes")}>+ Log a note</button>
               <label className="bt-search">
                 <IcSearch/>
                 <input value={kpiSearch} onChange={e=>setKpiSearch(e.target.value)} placeholder="Search KPIs"/>
@@ -3900,7 +3896,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
       {tab==="kpis"&&kpiBoard&&(()=>{
         if(kpiDetail){
           const c=kpiBoard.byId[kpiDetail.id];
-          if(c) return <BtKpiDetail c={c} r={kr} rangeLbl={`${dkLabel(kpiRange)} · ${fmtSpan(kr.a,kr.b)}`} onBack={()=>setKpiDetail(null)}/>;
+          if(c) return <BtKpiDetail c={c} r={kr} rangeLbl={`${dkLabel(kpiRange)} · ${fmtSpan(kr.a,kr.b)}`} onBack={()=>setKpiDetail(null)} notes={notes}/>;
         }
         const q=kpiSearch.trim().toLowerCase();
         return (
@@ -3934,7 +3930,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
               const saved=kpiOrder[g.id]||[];
               const pos=id=>{const i=saved.indexOf(id);return i<0?1e6:i;};
               const cards=kpiBoard.groups[g.id].map((c,i)=>[c,i]).sort((a,b)=>(pos(a[0].id)-pos(b[0].id))||(a[1]-b[1])).map(x=>x[0])
-                .filter(c=>!kpiHidden.includes(c.k)&&(!q||c.label.toLowerCase().includes(q)));
+                .filter(c=>!kpiHidden.includes(c.k)&&(!q||c.label.toLowerCase().includes(q))&&(q||showEmptyKpis||c.hasData!==false));
               if(!cards.length||kpiBoard.emptyGroups?.has(g.id)) return null;
               return (
                 <div key={g.id} id={"section-"+g.id} data-section={g.id} style={{marginTop:"26px",scrollMarginTop:"16px"}}>
@@ -3965,6 +3961,10 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
                 </div>
               );
             })}
+            {!q&&(()=>{ const n=Object.entries(kpiBoard.groups).filter(([gid])=>!kpiBoard.emptyGroups?.has(gid)).flatMap(([,cs])=>cs).filter(c=>c.hasData===false&&!kpiHidden.includes(c.k)).length;
+              return (n>0||showEmptyKpis)&&<div style={{textAlign:"center",marginTop:"26px"}}>
+                <button onClick={()=>setShowEmptyKpis(v=>!v)} style={{border:0,background:"none",color:C.teal,fontSize:"12.5px",fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>
+                  {showEmptyKpis?"Hide metrics with no data":`Show ${n} metric${n===1?"":"s"} with no data in this range`}</button></div>; })()}
           </div>
         );
       })()}
@@ -4827,7 +4827,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
 
       {/* ══════════ AI COACH TAB ══════════ */}
       {tab==="ask" && <AskAI apiURL={apiURL} apiSecret={apiSecret} onSections={loadSections}/>}
-      {tab==="metrics" && <MetricsExplorer allData={liveHistory.length>0?liveHistory:liveData?[liveData]:(apiSecret?[]:DEMO)} sections={kpiSections}/>}
+      {tab==="metrics" && <MetricsExplorer allData={liveHistory.length>0?liveHistory:liveData?[liveData]:(apiSecret?[]:DEMO)} sections={kpiSections} notes={notes}/>}
       <ConsentGate apiURL={apiURL} apiSecret={apiSecret}/>
       {tab==="profile" && <><ProfilePanel apiURL={apiURL} apiSecret={apiSecret} onSaved={loadProfile}/>{isOwner&&<><UsageCard apiURL={apiURL} apiSecret={apiSecret}/><BetaAccessCard apiURL={apiURL} apiSecret={apiSecret}/></>}<AccountCard apiURL={apiURL} apiSecret={apiSecret}/></>}
       {tab==="feedback" && <FeedbackPanel apiURL={apiURL} apiSecret={apiSecret}/>}
@@ -5536,128 +5536,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
         </div>
       )}
 
-      {/* ══════════ NOTES TAB ══════════ */}
-      {tab==="notes" && (
-        <div style={{padding:"16px",maxWidth:"800px",margin:"0 auto"}}>
-
-          {/* Composer */}
-          <div style={{...panel,marginBottom:"16px",borderColor:"#a78bfa40"}}>
-            {sectionLabel("📓 NEW NOTE")}
-
-            {/* Tag selector */}
-            <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"12px"}}>
-              {NOTE_TAGS.map(tag=>{
-                const active = noteDraft.tags.includes(tag);
-                const TAG_COL = {sleep:"#a78bfa",food:"#34d399",workout:"#fbbf24",mindset:"#f43f5e",goals:"#00ff9d",recovery:"#60a5fa",body:"#00e5ff",general:"#888"};
-                const col = TAG_COL[tag]||"#888";
-                return (
-                  <button key={tag} onClick={()=>setNoteDraft(p=>({...p,tags:active?p.tags.filter(t=>t!==tag):[...p.tags,tag]}))}
-                    style={{padding:"4px 12px",background:active?col+"25":"transparent",border:`1px solid ${active?col:C.bord2}`,
-                      color:active?col:C.text3,cursor:"pointer",fontSize:"10px",borderRadius:"8px",fontWeight:active?"bold":"normal",
-                      letterSpacing:"1px",fontFamily:"'Courier New',monospace",transition:"all 0.15s"}}>
-                    {tag.toUpperCase()}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Date override (defaults to today) */}
-            <div style={{display:"flex",gap:"10px",alignItems:"center",marginBottom:"10px",flexWrap:"wrap"}}>
-              <span style={{fontSize:"10px",color:C.text3,letterSpacing:"1px"}}>DATE:</span>
-              <input type="date" value={noteDraft.date}
-                onChange={e=>setNoteDraft(p=>({...p,date:e.target.value}))}
-                style={{...inp,padding:"4px 8px",fontSize:"11px",colorScheme:"dark",width:"140px"}}
-                placeholder="today"/>
-              <span style={{fontSize:"10px",color:C.dim}}>leave blank for today</span>
-            </div>
-
-            {/* Text area */}
-            <textarea
-              value={noteDraft.text}
-              onChange={e=>setNoteDraft(p=>({...p,text:e.target.value}))}
-              onKeyDown={e=>{ if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)) addNote(); }}
-              placeholder="Write your note here... e.g. 'Worked late until 8:30pm coding, couldn't fall asleep till 2am. Training felt sluggish today — probably undertapered.' ⌘+Enter to save."
-              style={{...inp,width:"100%",minHeight:"90px",boxSizing:"border-box",fontSize:"13px",lineHeight:"1.7",resize:"vertical",fontFamily:"inherit"}}
-            />
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:"10px"}}>
-              <span style={{fontSize:"10px",color:C.dim}}>
-                {noteDraft.tags.length ? `Tagged: ${noteDraft.tags.join(", ")}` : "No tags selected — will save as general"}
-              </span>
-              <button onClick={addNote} disabled={!noteDraft.text.trim()}
-                style={{...bFill("#a78bfa"),padding:"8px 20px",opacity:noteDraft.text.trim()?1:0.4}}>
-                💾 SAVE NOTE
-              </button>
-            </div>
-          </div>
-
-          {/* Filter bar */}
-          <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"12px",alignItems:"center"}}>
-            <span style={{fontSize:"10px",color:C.text3,letterSpacing:"1px",marginRight:"4px"}}>FILTER:</span>
-            {["all",...NOTE_TAGS].map(tag=>{
-              const TAG_COL = {sleep:"#a78bfa",food:"#34d399",workout:"#fbbf24",mindset:"#f43f5e",goals:"#00ff9d",recovery:"#60a5fa",body:"#00e5ff",general:"#888",all:"#00ff9d"};
-              const col = TAG_COL[tag]||"#888";
-              const count = tag==="all" ? notes.length : notes.filter(n=>n.tags.includes(tag)).length;
-              if(tag!=="all"&&count===0) return null;
-              return (
-                <button key={tag} onClick={()=>setNoteFilter(tag)}
-                  style={{padding:"3px 10px",background:noteFilter===tag?col+"25":"transparent",
-                    border:`1px solid ${noteFilter===tag?col:C.bord2}`,color:noteFilter===tag?col:C.text3,
-                    cursor:"pointer",fontSize:"10px",borderRadius:"8px",fontWeight:noteFilter===tag?"bold":"normal",letterSpacing:"1px"}}>
-                  {tag.toUpperCase()} ({count})
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Notes feed */}
-          {notes.length === 0 ? (
-            <div style={{...panel,textAlign:"center",padding:"40px",color:C.text3}}>
-              <div style={{fontSize:"32px",marginBottom:"8px",opacity:0.3}}>📓</div>
-              <div style={{fontSize:"13px"}}>No notes yet — write your first one above</div>
-              <div style={{fontSize:"11px",color:C.dim,marginTop:"6px"}}>Notes are shared with all AI coaches as personal context</div>
-            </div>
-          ) : (
-            <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-              {notes
-                .filter(n => noteFilter==="all" || n.tags.includes(noteFilter))
-                .map(note=>{
-                  const TAG_COL = {sleep:"#a78bfa",food:"#34d399",workout:"#fbbf24",mindset:"#f43f5e",goals:"#00ff9d",recovery:"#60a5fa",body:"#00e5ff",general:"#888"};
-                  const primaryTag = note.tags[0]||"general";
-                  const col = TAG_COL[primaryTag]||"#888";
-                  return (
-                    <div key={note.id} style={{...panel,margin:0,borderColor:col+"40",borderLeft:`3px solid ${col}`,padding:"12px 16px"}}>
-                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"8px",gap:"12px"}}>
-                        <div style={{display:"flex",gap:"6px",flexWrap:"wrap",flex:1}}>
-                          {note.tags.map(tag=>(
-                            <span key={tag} style={{fontSize:"9px",background:TAG_COL[tag]+"22",color:TAG_COL[tag]||"#888",padding:"2px 8px",borderRadius:"4px",letterSpacing:"1px",fontWeight:"bold"}}>
-                              {tag.toUpperCase()}
-                            </span>
-                          ))}
-                          <span style={{fontSize:"10px",color:C.dim,letterSpacing:"0.5px"}}>
-                            {note.date} {note.time}
-                          </span>
-                        </div>
-                        <button onClick={()=>deleteNote(note.id)}
-                          style={{background:"transparent",border:"none",color:C.dim,cursor:"pointer",fontSize:"14px",padding:"0 4px",flexShrink:0}}
-                          title="Delete note">×</button>
-                      </div>
-                      <div style={{fontSize:"13px",lineHeight:"1.7",color:C.text1,whiteSpace:"pre-wrap"}}>
-                        {note.text}
-                      </div>
-                    </div>
-                  );
-                })
-              }
-            </div>
-          )}
-
-          {notes.length > 0 && (
-            <div style={{marginTop:"12px",fontSize:"10px",color:C.dim,textAlign:"center"}}>
-              {notes.length} note{notes.length!==1?"s":""} total · All notes are shared with AI coaches as personal context
-            </div>
-          )}
-        </div>
-      )}
+      {tab==="notes" && <NotesPanel store={notesStore} apiSecret={apiSecret}/>}
 
       {/* ══════════ MEALS TAB ══════════ */}
       {tab==="meals" && <MealPlanner />}
