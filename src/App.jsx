@@ -5,6 +5,7 @@ import Benchmarks from "./Benchmarks.jsx";
 import { ProfilePanel, FeedbackPanel, GoalCard, ConsentGate, AccountCard, BetaAccessCard, UsageCard } from "./ProfileFeedback.jsx";
 import { MeasurementsPanel } from "./Measurements.jsx";
 import { NotesPanel, useNotes } from "./Notes.jsx";
+import { BriefPanel, TodayBriefCard, useBriefs } from "./Brief.jsx";
 import { screen as trackScreen, setEventsAuth } from "./analytics.js";
 import { BENCH_REF } from "./shared/benchRef.js";
 import { marked } from "marked";
@@ -1161,7 +1162,7 @@ const ASK_STARTERS = [
   "Set a goal to reach 15% body fat by June and tell me if I'm on track.",
 ];
 function mdHtml(t) { return { __html: DOMPurify.sanitize(marked.parse(t || "", { gfm: true, breaks: true })) }; }
-function AskAI({apiURL, apiSecret, onSections}) {
+function AskAI({apiURL, apiSecret, onSections, question, onQuestionUsed}) {
   const [msgs, setMsgs] = useState(() => { try { return JSON.parse(localStorage.getItem("bt.ask.history")) || []; } catch { return []; } });
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1182,6 +1183,10 @@ function AskAI({apiURL, apiSecret, onSections}) {
     setRevBusy(false);
   };
 
+  // A question handed over from elsewhere (the brief's "Ask about this brief"), sent once the panel is up
+  const pending = useRef(question);
+  useEffect(() => { const q = pending.current; if (q) { pending.current = null; onQuestionUsed?.(); setTimeout(() => askRef.current?.(q), 0); } }, []);
+  const askRef = useRef(null);
   const ask = async (text) => {
     const att = text == null ? file : null;
     const q = (text ?? draft).trim() || (att ? `Here's my ${att.filename}. Add it to the right KPI section (create one if needed) and tell me the key results.` : ""); if (!q || busy) return;
@@ -1212,6 +1217,7 @@ function AskAI({apiURL, apiSecret, onSections}) {
     } catch (e) { if (e.name !== "AbortError") { answer += (answer ? "\n\n" : "") + "⚠ " + e.message; put(answer, true); } }
     setBusy(false); setStatus("");
   };
+  askRef.current = ask;
 
   const card = {background: "#fff", border: `1px solid ${C.bord}`, borderRadius: "12px"};
   // Undo a change the agent made / approve a removal it proposed
@@ -2274,7 +2280,7 @@ function CoachingSettings({ apiURL, apiSecret, panel, inp, bFill, bOut }) {
 // ─── APP ──────────────────────────────────────────────────────────────────────
 export default function App() {
   const [view,setView]=useState("daily");
-  const [tab,setTab]=useState(()=>{ try { const t=new URLSearchParams(window.location.search).get("tab"); return t==="automations"||t==="ask"?t:"kpis"; } catch { return "kpis"; } });   // ?tab= (e.g. back from connecting a service)
+  const [tab,setTab]=useState(()=>{ try { const t=new URLSearchParams(window.location.search).get("tab"); return t==="automations"||t==="ask"||t==="brief"?t:"kpis"; } catch { return "kpis"; } });   // ?tab= (e.g. back from connecting a service)
   useEffect(()=>{ trackScreen(tab); },[tab]);
   const [kpiRange,setKpiRange]=useState({p:"thismonth"});
   const kr=useMemo(()=>dkRange(kpiRange),[kpiRange]);
@@ -2351,6 +2357,8 @@ export default function App() {
   const [apiURL,setApiURL]=useState(()=>localStorage.getItem("bt_api_url")||"https://biotrack-api-production.up.railway.app");
   const [apiSecret,setApiSecret]=useState(()=>{ const v=localStorage.getItem("bt_api_secret"); return v&&v!=="lambo"?v:""; });
   const notesStore=useNotes(apiURL,apiSecret), notes=notesStore.notes;
+  const briefStore=useBriefs(apiURL,apiSecret);
+  const [askQuestion,setAskQuestion]=useState(null);
   // Build notes context string for AI coaches — last 30 days of notes grouped by date
   const buildNotesContext = useCallback(() => {
     if (!notes.length) return "";
@@ -3739,6 +3747,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
           })}
           <div className="bt-eyebrow" style={{padding:"12px 10px 6px",fontSize:"9.5px"}}>Tools</div>
           {[
+            {id:"brief",    label:"Daily brief"},
             {id:"metrics",  label:"Metrics"},
             {id:"ask",      label:"Ask AI"},
             {id:"notes",    label:"Notes"},
@@ -3788,7 +3797,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
             <div style={{fontFamily:"'Inter',system-ui,sans-serif",fontWeight:"700",fontSize:"20px",lineHeight:1.2,color:C.text1}}>
               {tab==="kpis"?"All Health KPIs"
                 :tab==="ask"?"Ask AI":tab==="metrics"?"Metrics":tab==="automations"?"Automations":tab==="benchmarks"?"Benchmarks":tab==="profile"?"Profile & goal":tab==="measurements"?"Measurements":tab==="feedback"?"Feedback":tab==="coach"?"AI Coach":tab==="meals"?"Meal Planner":tab==="habits"?"Habits"
-                :tab==="log"?"Log":tab==="workout"?"Workout":tab==="notes"?"Notes"
+                :tab==="log"?"Log":tab==="workout"?"Workout":tab==="notes"?"Notes":tab==="brief"?"Daily brief"
                 :tab==="photos"?"Photos":tab==="manual"?"Manual Entry":tab==="sync"?"Sync & Connect"
                 :tab==="summary"?"Summary":"Dashboard"}
             </div>
@@ -3922,6 +3931,7 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
                 <span style={{flex:1}}><b style={{color:C.text1,fontSize:"14px"}}>Personalize BodyData</b><br/><span style={{fontSize:"12.5px",color:C.text3}}>Set your goal, target and apps (60 seconds). Your board, benchmarks and AI coach adapt to it.</span></span>
                 <span style={{color:C.teal,fontWeight:600,fontSize:"13px"}}>Start →</span>
               </button>)}
+            <TodayBriefCard store={briefStore} onOpen={()=>{briefStore.reload();setTab("brief");}}/>
             <GoalCard goal={userProfile?.goal} onEdit={()=>setTab("profile")}/>
             {(()=>{ const gids=userProfile?.profile?.goals?.length?userProfile.profile.goals:userProfile?.profile?.goal?[userProfile.profile.goal]:[];
               const pri=[...new Set(gids.flatMap(id=>userProfile?.options?.goals?.find(x=>x.id===id)?.groups||[]))];   // same order the iPhone uses (server-defined)   // same order the iPhone uses (server-defined)
@@ -4826,7 +4836,8 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
       })()}
 
       {/* ══════════ AI COACH TAB ══════════ */}
-      {tab==="ask" && <AskAI apiURL={apiURL} apiSecret={apiSecret} onSections={loadSections}/>}
+      {tab==="ask" && <AskAI apiURL={apiURL} apiSecret={apiSecret} onSections={loadSections} question={askQuestion} onQuestionUsed={()=>setAskQuestion(null)}/>}
+      {tab==="brief" && <BriefPanel store={briefStore} onAsk={(q)=>{setAskQuestion(q);setTab("ask");}}/>}
       {tab==="metrics" && <MetricsExplorer allData={liveHistory.length>0?liveHistory:liveData?[liveData]:(apiSecret?[]:DEMO)} sections={kpiSections} notes={notes}/>}
       <ConsentGate apiURL={apiURL} apiSecret={apiSecret}/>
       {tab==="profile" && <><ProfilePanel apiURL={apiURL} apiSecret={apiSecret} onSaved={loadProfile}/>{isOwner&&<><UsageCard apiURL={apiURL} apiSecret={apiSecret}/><BetaAccessCard apiURL={apiURL} apiSecret={apiSecret}/></>}<AccountCard apiURL={apiURL} apiSecret={apiSecret}/></>}

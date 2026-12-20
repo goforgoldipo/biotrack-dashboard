@@ -2,8 +2,8 @@ import React from "react";
 
 // Privacy Policy + Terms of Service. Bump LEGAL_VERSION (and TERMS_VERSION in biotrack-api/legal.js)
 // for material changes: every user is asked to accept the new version.
-export const LEGAL_VERSION = "2026-11-24";
-export const EFFECTIVE = "November 24, 2026";
+export const LEGAL_VERSION = "2026-12-20";
+export const EFFECTIVE = "December 20, 2026";
 const A = ({ to }) => <a href={`mailto:${to}`} style={{ color: "#5468FF" }}>{to}</a>;
 const L = ({ href, children }) => <a href={href} style={{ color: "#5468FF" }}>{children}</a>;
 
@@ -16,6 +16,7 @@ export function PrivacyText() {
     <ul>
       <li><b>Health and fitness data:</b> what you allow BodyData to read from Apple Health (for example activity, workouts, heart rate, HRV, sleep, body measurements, nutrition, blood pressure, glucose and other categories you approve), data from services you connect (such as Withings or WHOOP), and files you upload or forward (such as lab results, DEXA, RMR or VO2 max reports, CSV or JSON exports and screenshots).</li>
       <li><b>Information you type in:</b> your profile and onboarding answers (for example sex, birth year, height, goals, diet and training), goals, alerts, custom metrics and sections, and what you ask Ask AI.</li>
+      <li><b>Notes:</b> notes you type or dictate (for example "ate out, 4 cookies"), the tags we add to them, and which actions in your daily plan you check off. When you dictate, Apple's speech recognition turns your voice into text, on your iPhone where it supports that and otherwise through Apple's servers; we receive only the text, never the audio.</li>
       <li><b>Account information:</b> your email, name if you provide it, and sign-in details handled by our authentication provider.</li>
       <li><b>Feedback:</b> bug reports and feature requests, including any screenshot you attach, plus your app version and device model.</li>
       <li><b>Technical data:</b> server logs (such as IP address, request times and errors) and, if enabled, product analytics about which screens and features are used. Analytics never include your health values.</li>
@@ -28,7 +29,7 @@ export function PrivacyText() {
     <h2>3. How we use your data</h2>
     <ul>
       <li>To provide the service: syncing and storing your data, building your dashboards, metrics, comparisons and benchmarks, and running imports.</li>
-      <li>To run the features you turn on or ask for: Ask AI, calculated metrics, alerts, goals, weekly reviews and notifications.</li>
+      <li>To run the features you turn on or ask for: Ask AI, calculated metrics, alerts, goals, your daily coaching brief and evening check-in, weekly reviews and notifications.</li>
       <li>To support you, fix bugs, keep the service secure and prevent abuse.</li>
       <li>To comply with the law and enforce our Terms.</li>
     </ul>
@@ -44,7 +45,8 @@ export function PrivacyText() {
       <li><b>Website hosting</b> (Vercel): serves the bodydata.ai website and web app.</li>
       <li><b>AI provider</b> (Anthropic): when you use Ask AI, weekly reviews, file imports or other AI features, the relevant parts of your data and your question are sent to our AI provider to produce the result. Under its commercial terms, our AI provider doesn't use this data to train its models.</li>
       <li><b>Web search:</b> when Ask AI researches a question, the search terms it writes are sent to a search provider through our AI provider. They don't include your name or email.</li>
-      <li><b>Push notifications</b> (ntfy and Apple Push Notification service): if you turn on notifications, their text (which can include a short summary of your numbers) passes through these services to reach your device.</li>
+      <li><b>Push notifications</b> (Apple Push Notification service, and ntfy if you set it up): if you turn on notifications, their text (which can include a short summary of your numbers, such as today's coaching tip) passes through these services to reach your device.</li>
+      <li><b>Email delivery</b> (Resend): if you get your daily coaching brief by email, the brief (which includes your numbers) is sent through our email provider to your address.</li>
       <li><b>Authentication and analytics providers</b>, if used, receive account and usage data only, never your health values.</li>
       <li><b>Services you connect</b> (for example Withings or WHOOP): we receive data from them when you connect them, and their own privacy policies apply to what they collect.</li>
     </ul>
