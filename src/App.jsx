@@ -1614,6 +1614,8 @@ function Automations({apiURL, apiSecret, sections = [], onSections, onData}) {
       <div style={{fontSize: "12.5px", color: C.text3, margin: "2px 0 16px"}}>Every app feeding BodyData, whether it arrives on its own, and reminders for the ones that need an export.</div>
       {err && <div style={{...card, color: C.red, fontSize: "13px"}}>⚠ {err}</div>}
 
+      <FeedSyncCard base={base} H={H} card={card} h2={h2} onDone={() => { load(); onData && onData(); }}/>
+
       <div style={card}>
         <div style={{display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px"}}>
           <div style={{...h2, flex: 1}}>Data sources</div>
@@ -5796,4 +5798,61 @@ If a screenshot shows Fat Percentage, fill the fat fields. If it shows Muscle Ma
       <style>{`@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}} * { box-sizing: border-box; }`}</style>
     </div>
   );
+}
+
+
+// Your devices & apps: green/amber/red per app, with Resync. The web can't read Apple Health, so Resync sends a
+// silent push that wakes BodyData on the iPhone to re-read and send the last week, then watches for it to arrive.
+export function FeedSyncCard({ base, H, card, h2, onDone }) {
+  const [fs, setFs] = useState(null), [msg, setMsg] = useState({}), [busy, setBusy] = useState("");
+  const secret = H["x-api-secret"];
+  const get = useCallback(async () => { const r = await fetch(`${base}/feeds`, {headers: {"x-api-secret": secret}}); if (r.ok) { const j = await r.json(); setFs(j); return j; } return null; }, [base, secret]);
+  useEffect(() => { get(); }, [get]);
+  const DOT = {green: C.green, amber: "#E8A317", red: C.red};
+  const when = (n) => n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+  const resync = async (name) => {
+    const key = name || "*"; setBusy(key); setMsg(m => ({...m, [key]: {t: "Asking your iPhone to sync…"}}));
+    try {
+      const before = fs?.phone?.last || "";
+      const r = await fetch(`${base}/feeds/resync`, {method: "POST", headers: {...H, "Content-Type": "application/json"}, body: JSON.stringify({app: name || ""})});
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || `Server error ${r.status}`);
+      if (!j.sent) throw new Error("No iPhone is set up for notifications. Open BodyData on your iPhone and tap Resync there.");
+      for (let i = 0; i < 9; i++) {
+        await new Promise(res => setTimeout(res, 10000));
+        const now = await get();
+        if (now?.phone?.last && now.phone.last > before) {
+          const f = name && now.feeds.find(x => x.name === name);
+          setMsg(m => ({...m, [key]: f ? (f.status === "green" ? {ok: true, t: `✓ Synced. BodyData has ${name} data through ${when(f.daysSince)}.`}
+            : {t: `Your iPhone synced, but ${name}'s newest data is still ${when(f.daysSince)}. ${name} itself isn't writing to Apple Health: open it on your phone${name === "Apple Watch" ? " and check the Watch is charged, worn and paired" : ""}.`})
+            : {ok: true, t: "✓ Your iPhone synced."}}));
+          onDone && onDone(); setBusy(""); return;
+        }
+      }
+      setMsg(m => ({...m, [key]: {t: "Your iPhone didn't answer within 90 seconds. iOS only allows it while the phone is unlocked: unlock it or open BodyData, and it syncs right away."}}));
+    } catch (e) { setMsg(m => ({...m, [key]: {t: "⚠ " + e.message}})); }
+    setBusy("");
+  };
+  const btn = {border: `1px solid ${C.bord}`, background: "#fff", borderRadius: 8, padding: "4px 10px", fontSize: 12.5, fontWeight: 600, color: C.teal, cursor: "pointer", fontFamily: "inherit"};
+  return (
+    <div style={card}>
+      <div style={{display: "flex", alignItems: "center", gap: 10, marginBottom: 8}}>
+        <div style={{...h2, flex: 1}}>Your devices & apps</div>
+        {fs?.phone?.hours != null && <span style={{fontSize: 12, color: C.text3}}>iPhone last synced {fs.phone.hours < 1 ? "under an hour" : `${fs.phone.hours} h`} ago</span>}
+        {fs?.feeds?.length > 0 && <button style={btn} disabled={!!busy} onClick={() => resync("")}>{busy === "*" ? "Syncing…" : "Resync all"}</button>}
+      </div>
+      {msg["*"] && <div style={{fontSize: 12.5, color: msg["*"].ok ? C.green : C.text2, marginBottom: 6}}>{msg["*"].t}</div>}
+      {!fs ? <div style={{fontSize: 13, color: C.text3}}>Loading…</div> : fs.feeds.length === 0 ? <div style={{fontSize: 13, color: C.text3}}>No apps have sent data in the last 45 days. Install BodyData on your iPhone and allow Apple Health.</div> :
+        fs.feeds.map(f => (
+          <div key={f.name} style={{padding: "8px 0", borderTop: "1px solid #EEF0F6"}}>
+            <div style={{display: "flex", alignItems: "center", gap: 10}}>
+              <span style={{width: 10, height: 10, borderRadius: 5, background: DOT[f.status], flexShrink: 0}}/>
+              <div style={{flex: 1}}><b style={{fontSize: 14, color: C.text1}}>{f.name}</b>
+                <span style={{fontSize: 12.5, color: f.status === "green" ? C.text3 : DOT[f.status]}}> · {f.kind === "workouts" ? "last workout" : f.kind === "weigh-ins" ? "last weigh-in" : "last data"} {when(f.daysSince)}</span>
+                {f.provides?.length > 0 && <span style={{fontSize: 12, color: C.text3}}> · {f.provides.join(", ")}</span>}</div>
+              <button style={btn} disabled={!!busy} onClick={() => resync(f.name)}>{busy === f.name ? "Syncing…" : "Resync"}</button>
+            </div>
+            {msg[f.name] && <div style={{fontSize: 12.5, color: msg[f.name].ok ? C.green : C.text2, margin: "4px 0 0 20px"}}>{msg[f.name].t}</div>}
+          </div>))}
+      <div style={{fontSize: 11.5, color: C.text3, marginTop: 8}}>Resync wakes BodyData on your iPhone to re-read the last week from Apple Health and send it. iOS only lets it read Health while the phone is unlocked.</div>
+    </div>);
 }
