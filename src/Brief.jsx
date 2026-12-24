@@ -60,6 +60,30 @@ function Plan({ brief, streak, onToggle, busy }) {
     </div>);
 }
 
+// Which apps are still sending data: green = current, amber = late, red = stopped
+const DOT = { green: C.green, amber: "#E8A317", red: C.red };
+const when = (n) => n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+export function FeedsCard({ status }) {
+  const feeds = status?.feeds || []; if (!feeds.length) return null;
+  const bad = feeds.filter(f => f.status !== "green").length;
+  return (
+    <div style={card}>
+      <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
+        <div style={{ flex: 1, fontSize: 15, fontWeight: 700, color: C.ink }}>Your data feeds</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: bad ? C.red : C.green }}>{bad ? `${bad} need${bad === 1 ? "s" : ""} a look` : "All sending"}</div>
+      </div>
+      {status.phone?.status !== "green" && <div style={{ fontSize: 12.5, color: C.red, marginBottom: 6 }}>{status.phone?.hours != null ? `The BodyData iPhone app last synced ${status.phone.hours} h ago. Open it on your iPhone (unlocked) so every feed below is current.` : "Your iPhone hasn't synced yet."}</div>}
+      {feeds.map(f => (
+        <div key={f.name} style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "5px 0" }}>
+          <span style={{ width: 9, height: 9, borderRadius: 5, background: DOT[f.status], flexShrink: 0, transform: "translateY(-1px)" }} />
+          <span style={{ flex: 1 }}><b style={{ fontSize: 14, color: C.ink }}>{f.name}</b>
+            {f.provides?.length > 0 && <span style={{ fontSize: 12, color: C.muted }}> · {f.provides.join(", ")}</span>}</span>
+          <span style={{ fontSize: 12.5, color: f.status === "green" ? C.muted : DOT[f.status], whiteSpace: "nowrap" }}>{f.kind === "workouts" ? "Last workout" : f.kind === "weigh-ins" ? "Last weigh-in" : "Last data"} {when(f.daysSince)}</span>
+        </div>))}
+      {bad > 0 && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 6 }}>Red means an app stopped sending. Open it (or wear and charge the device), and open BodyData on your iPhone while it's unlocked. If it stays red, check iPhone Settings → Health → Data Access & Devices.</div>}
+    </div>);
+}
+
 export function BriefPanel({ store, onAsk }) {
   const { data, error, setError, api, reload, setData } = store;
   const [sel, setSel] = useState(() => { try { return new URLSearchParams(window.location.search).get("day"); } catch { return null; } });
@@ -81,6 +105,7 @@ export function BriefPanel({ store, onAsk }) {
         <div style={{ fontSize: 24, fontWeight: 800, color: C.ink, margin: "2px 0 14px" }}>{fmtDay(cur.day)}</div>
         <div style={card}><Md text={cur.actions?.length ? withoutPlan(cur.text) : cur.text} /></div>
         {cur.actions?.length > 0 && <Plan brief={cur} streak={data.streak || 0} onToggle={toggle} busy={busy} />}
+        <FeedsCard status={data.feeds} />
         {onAsk && <button className="bt-btn" onClick={() => onAsk(`About ${cur.day === ymd() ? "today's" : `my ${fmtDay(cur.day)}`} coaching brief: why are these the right 3 actions for me, and what should I do instead if I can't do one of them?`)} style={{ marginBottom: 10 }}>Ask about this brief</button>}
         <div style={{ fontSize: 11.5, color: C.muted, marginBottom: 20 }}>From your own data. Not medical advice.</div>
       </>) : data && (
